@@ -699,11 +699,26 @@ function useSnapshot(reason) {
   b.replaceChildren(h("strong", {text: "Aperçu figé. "}), "L'API de Hyperliquid n'a pas répondu depuis cette fenêtre, donc la page affiche les positions relevées le " + clock(state.snapshotTime) + ". Rechargez la page pour retrouver le direct.");
   render();
 }
+async function loadLinks() {
+  // Portefeuilles rattachés automatiquement aux traders suivis (fichier tenu par la tâche « Portefeuilles liés »)
+  try {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch("linked_wallets.json", {cache: "no-store", signal: ctl.signal}); clearTimeout(tm);
+    if (!r.ok) return;
+    const j = await r.json();
+    for (const l of (j && j.liens) || []) {
+      const t = TRADERS.find(x => x.id === l.id), a = String(l.adresse || "").toLowerCase();
+      if (!t || !/^0x[0-9a-f]{40}$/.test(a) || BY_ADDR.has(a)) continue;
+      t.subs.push(a); BY_ADDR.set(a, {t, sub: true}); ADDRS.push(a);
+    }
+  } catch (e) {}
+}
 async function start() {
   if (!NARROW.matches) $("settings").open = true;
   if (location.hash.startsWith("#t-")) state.cardOpen.set(location.hash.slice(3), true);
   window.addEventListener("hashchange", () => { if (location.hash.startsWith("#t-")) { state.cardOpen.set(location.hash.slice(3), true); draw(); const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({block: "start"}); } });
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", ev => { if (ev.data && ev.data.tid) location.hash = "t-" + ev.data.tid; });
+  await loadLinks();
   drawNotif(); render();
   let dexs;
   try { dexs = await raw({type: "perpDexs"}, 10000); } catch (e) { return useSnapshot(e); }
