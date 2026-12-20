@@ -180,8 +180,9 @@ details.settings .controls{margin:0}
       <select id="f-window">
         <option value="1">1 heure</option>
         <option value="6">6 heures</option>
-        <option value="24" selected>24 heures</option>
+        <option value="24">24 heures</option>
         <option value="72">3 jours</option>
+        <option value="168" selected>7 jours</option>
       </select>
     </label>
     <label>Taille minimale affichée
@@ -238,7 +239,7 @@ const SNAPSHOT = {"time":1795518626537,"pos":[{"t":"1","a":"0x45d26f28196d226497
 "use strict";
 const API = "https://api.hyperliquid.xyz/info";
 const CORE = ["", "xyz"];
-const REFRESH_MS = 30000, SWEEP_MS = 3*60000, LOOKBACK_H = 72;
+const REFRESH_MS = 30000, SWEEP_MS = 3*60000, LOOKBACK_H = 168;
 
 const state = {
   mode: "loading",            // loading | live | unstable | snapshot
@@ -259,9 +260,10 @@ const ADDRS = [...BY_ADDR.keys()];
 
 /* ---------- settings ---------- */
 const $ = id => document.getElementById(id);
-const settings = {window: 24, min: 100000, sort: "rank", notify: false, sound: false, wake: false};
+const settings = {window: 168, min: 100000, sort: "rank", notify: false, sound: false, wake: false};
 const save = () => { try { localStorage.setItem("hl-dash-settings", JSON.stringify(settings)); } catch (e) {} };
 try { Object.assign(settings, JSON.parse(localStorage.getItem("hl-dash-settings") || "{}")); } catch (e) {}
+if (settings.v !== 2) { settings.window = 168; settings.v = 2; save(); }   // « nouvelle » = ouverte depuis 7 jours au plus (demande du 20/12/2026)
 const SEL = {window: $("f-window"), min: $("f-min"), sort: $("f-sort")};
 for (const k in SEL) {
   if ([...SEL[k].options].some(o => o.value === String(settings[k]))) SEL[k].value = String(settings[k]);
@@ -408,7 +410,7 @@ async function loadFills() {
   await Promise.all(ADDRS.map(async addr => {
     try {
       let fills = [], st = since;
-      for (let page = 0; page < 6; page++) {
+      for (let page = 0; page < 20; page++) {
         const b = await call({type: "userFillsByTime", user: addr, startTime: st, aggregateByTime: true}, 20);
         if (!Array.isArray(b)) break;
         fills = fills.concat(b);
@@ -579,7 +581,7 @@ function draw() {
 
   /* new positions */
   const loadingDates = state.mode !== "snapshot" && state.fillsDone < state.fillsTotal;
-  $("new-count").textContent = "· " + fresh.length + " sur les dernières " + (settings.window >= 48 ? (settings.window / 24) + " jours" : settings.window + " heures") + (loadingDates ? " (dates d'ouverture en cours de chargement : " + state.fillsDone + "/" + state.fillsTotal + ")" : "");
+  $("new-count").textContent = "· " + fresh.length + (settings.window >= 48 ? " sur les " + (settings.window / 24) + " derniers jours" : " sur les dernières " + settings.window + " heures") + (loadingDates ? " (dates d'ouverture en cours de chargement : " + state.fillsDone + "/" + state.fillsTotal + ")" : "");
   if (!fresh.length) $("new-body").replaceChildren(h("div", {class: "empty", text: loadingDates || state.mode === "loading" ? "Chargement…" : "Aucune nouvelle position au-dessus de la taille minimale sur cette période."}));
   else {
     const tb = h("tbody");
